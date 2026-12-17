@@ -13,16 +13,9 @@ import {
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import QRCode from 'qrcode';
 import { WEDDING, WeddingEvent } from '../../data/wedding';
+import { WeddingCountdown, computeWeddingCountdown } from '../../data/countdown';
 import { Reveal } from '../../directives/reveal';
 import { Parallax } from '../../directives/parallax';
-
-interface Countdown {
-  days: number;
-  hours: number;
-  minutes: number;
-  seconds: number;
-  passed: boolean;
-}
 
 interface EventView extends WeddingEvent {
   readonly mapEmbed: SafeResourceUrl;
@@ -62,20 +55,9 @@ export class WeddingInvitation {
   /** Current time, ticked every second to drive the countdown. */
   private readonly now = signal(Date.now());
 
-  protected readonly countdown = computed<Countdown>(() => {
-    const diff = new Date(this.wedding.dateIso).getTime() - this.now();
-    if (diff <= 0) {
-      return { days: 0, hours: 0, minutes: 0, seconds: 0, passed: true };
-    }
-    const s = Math.floor(diff / 1000);
-    return {
-      days: Math.floor(s / 86400),
-      hours: Math.floor((s % 86400) / 3600),
-      minutes: Math.floor((s % 3600) / 60),
-      seconds: s % 60,
-      passed: false,
-    };
-  });
+  protected readonly countdown = computed<WeddingCountdown>(() =>
+    computeWeddingCountdown(this.now(), this.wedding.dateIso, this.wedding),
+  );
 
   /** Mobile nav (hamburger) open state. */
   protected readonly menuOpen = signal(false);
@@ -301,6 +283,25 @@ export class WeddingInvitation {
 
   protected closeMenu(): void {
     this.menuOpen.set(false);
+  }
+
+  /** Smooth scroll to an in-page section id (used by countdown phase CTAs). */
+  protected goToSection(sectionId: string, event?: Event): void {
+    event?.preventDefault();
+    this.closeMenu();
+    this.navHidden.set(false);
+    const scroll = (): void => {
+      const el = document.getElementById(sectionId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      try {
+        history.replaceState(null, '', `#${sectionId}`);
+      } catch {
+        /* ignore */
+      }
+    };
+    queueMicrotask(scroll);
+    window.setTimeout(scroll, 120);
   }
 
   protected downloadFromMenu(): void {
